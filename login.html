@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>登录 · 卡马杯 · 答题助手</title>
+<style>
+  :root{--paper:#f7f4ee;--card:#fff;--ink:#211e1b;--ink2:#4a443d;--muted:#847b70;--line:#e5ded2;--red:#9e2a2b;--red-soft:#fbf0ef;--radius:12px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;min-height:100vh}
+  body{
+    background:radial-gradient(900px 420px at 50% -180px,#fffdfa 0%,rgba(255,253,250,0) 72%),var(--paper);
+    color:var(--ink);font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    font-size:15px;line-height:1.6;display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  .box{width:100%;max-width:390px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:30px 26px 26px;box-shadow:0 10px 36px rgba(33,30,27,.07)}
+  .seal{width:52px;height:52px;border-radius:11px;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;line-height:1.05;text-align:center;margin:0 auto 16px;box-shadow:0 3px 12px rgba(158,42,43,.22)}
+  h1{font-size:19px;margin:0 0 6px;text-align:center;letter-spacing:.3px}
+  .sub{text-align:center;color:var(--muted);font-size:12.5px;margin:0 0 26px}
+  label{display:block;font-size:12.5px;color:var(--ink2);margin:0 0 7px}
+  input{width:100%;padding:13px 14px;font-size:15px;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:10px;outline:none;transition:.18s}
+  input:focus{border-color:#c98c8c;box-shadow:0 0 0 4px rgba(158,42,43,.08)}
+  .field{margin-bottom:16px}
+  .pwbox{position:relative}
+  .pwbox input{padding-right:46px}
+  button{width:100%;border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:600;color:#fff;background:var(--red);cursor:pointer;transition:.15s}
+  button:hover{background:#8d2526}
+  button:disabled{opacity:.6;cursor:default}
+  button.eye{
+    position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    width:32px;height:32px;padding:0;border:0;border-radius:6px;
+    background:transparent;color:var(--muted);font-size:16px;line-height:1;
+    display:flex;align-items:center;justify-content:center;box-shadow:none;
+  }
+  button.eye:hover,button.eye:focus{background:transparent;color:var(--red);box-shadow:none}
+  .err{min-height:20px;margin:10px 0 0;color:#a33a38;font-size:12.5px;text-align:center}
+  .foot{margin-top:20px;text-align:center;color:var(--muted);font-size:11.5px}
+  @media (max-width:480px){.box{padding:24px 20px 20px}}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="seal">卡马<br>杯</div>
+  <h1>卡马杯 · 答题助手</h1>
+  <p class="sub">本地检索 · 拍照识别需另行配置</p>
+  <form id="f">
+    <div class="field">
+      <label for="u">账号</label>
+      <input id="u" name="username" autocomplete="username" placeholder="请输入账号" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="pw">密码</label>
+      <div class="pwbox">
+        <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="请输入密码">
+        <button type="button" class="eye" id="eye" aria-label="显示密码">🙈</button>
+      </div>
+    </div>
+    <button id="btn" type="submit">登录</button>
+    <p class="err" id="err"></p>
+  </form><p style="font-size:12px;line-height:1.7;color:#63718b">本题库由作者参考官方示例题库，结合收集的练习资料整理、去重并校对而成。 本机首次登录信息见启动终端。</p>
+  <p class="foot">搜题记录与次数按账号独立保存</p>
+</div>
+<script>
+(function(){
+  "use strict";
+  const f = document.getElementById('f');
+  const err = document.getElementById('err');
+  const btn = document.getElementById('btn');
+  const back = location.search || '';
+  const eye = document.getElementById('eye');
+  const pw = document.getElementById('pw');
+  eye.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    eye.textContent = show ? '👁' : '🙈';
+    eye.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    pw.focus();
+  });
+  fetch('/api/me',{credentials:'same-origin'})
+    .then(r => r.ok ? location.replace('/index.html' + back) : null)
+    .catch(()=>{});
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    err.textContent = '';
+    btn.disabled = true; btn.textContent = '登录中…';
+    try{
+      const r = await fetch('/api/login',{
+        method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          username:document.getElementById('u').value.trim(),
+          password:document.getElementById('pw').value
+        })
+      });
+      const d = await r.json().catch(()=>({}));
+      if(!r.ok || !d.ok){ err.textContent = d.error || '登录失败，请重试'; return; }
+      location.replace('/index.html' + back);
+    }catch(_){
+      err.textContent = '网络异常，请重试';
+    }finally{
+      btn.disabled = false; btn.textContent = '登录';
+    }
+  });
+})();
+</script>
+</body>
+</html>

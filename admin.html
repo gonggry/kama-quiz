@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用情况 · 卡马杯 · 答题助手</title>
+<style>
+  :root{--paper:#f7f4ee;--card:#fff;--ink:#211e1b;--ink2:#4a443d;--muted:#847b70;--line:#e5ded2;--red:#9e2a2b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px}
+  header{position:sticky;top:0;z-index:2;background:rgba(255,255,255,.92);border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}
+  .hd{max-width:1100px;margin:auto;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{font-size:17px;margin:0}
+  .hd a{color:var(--red);text-decoration:none;font-size:13px}
+  main{max-width:1100px;margin:auto;padding:22px 18px 60px}
+  .note{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px;color:var(--ink2);font-size:13px}
+  .create{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px}
+  .create input{padding:7px 9px;border:1px solid var(--line);border-radius:6px;font-size:12px;width:150px}
+  .create button{padding:7px 14px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer;font-size:12px}
+  .ahist{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(20,18,16,.46);padding:18px}
+  .ahist[hidden]{display:none}
+  .ahist-card{width:100%;max-width:720px;max-height:80vh;background:#fff;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+  .ahist-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line);font-weight:650}
+  .ahist-head button{border:0;background:transparent;font-size:20px;color:var(--muted);cursor:pointer}
+  .ahist-list{overflow:auto;padding:8px 18px 18px}
+  .hist-item{padding:10px 0;border-bottom:1px solid var(--line2,#efe9df)}
+  .hist-item:last-child{border-bottom:0}
+  .tablewrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;min-width:860px}
+  th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line2,#efe9df);white-space:nowrap}
+  th{font-size:12px;color:var(--muted);background:#faf7f2;position:sticky;top:0}
+  tr:last-child td{border-bottom:0}
+  b{color:var(--red)}
+  .tag{display:inline-block;padding:2px 7px;border-radius:5px;background:#f3eee7;color:var(--ink2);font-size:11px}
+  .tag.expired{background:#fdeceb;color:#a33a38}
+  .tag.admin{background:#fbf0ef;color:var(--red)}
+  td input[type=datetime-local],td input[type=password]{width:150px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;font-size:12px;margin:2px 0}
+  td button{padding:4px 8px;margin:2px 3px 2px 0;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:11px;color:var(--red);cursor:pointer}
+  .eye{padding:2px 6px!important;font-size:13px!important;color:var(--muted)!important}
+  .pwd{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--ink2)}
+  td button:hover{border-color:var(--red)}
+  details{margin:10px 0 0}
+  summary{cursor:pointer;color:var(--red);font-size:12px}
+  .events{max-width:760px;max-height:260px;overflow:auto;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+  .ev{display:flex;gap:12px;padding:4px 0;color:var(--ink2);font-size:12px}
+  .ev time{color:var(--muted);width:150px;flex:none}
+  .err{color:#a33a38}
+</style>
+</head>
+<body>
+<header><div class="hd"><h1>卡马杯 · 答题助手 ｜ 账号使用情况 · 超级管理员</h1><a href="/index.html">返回答题</a></div></header>
+<main>
+  <div class="note" id="note">加载中…</div>
+  <div class="create">
+    <b>新增账号</b>
+    <input id="nUser" placeholder="账号（3-24位字母数字）">
+    <input id="nName" placeholder="昵称">
+    <input id="nPass" type="password" placeholder="密码（至少8位）">
+    <input id="nQuota" type="number" min="0" value="100" title="每日答题次数上限，0 为不限">
+    <input id="nExp" type="datetime-local" title="有效期，留空为默认">
+    <button id="nBtn">创建</button>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>账号</th><th>密码</th><th>管理</th><th>状态</th><th>每日上限</th><th>有效期</th><th>昵称</th><th>登录次数</th><th>最后登录</th><th>搜题</th><th>拍照</th><th>相册</th><th>明细</th></tr></thead>
+    <tbody id="body"></tbody>
+  </table></div>
+</main>
+<script>
+(function(){
+  "use strict";
+  const fmt = t => t ? new Date(t).toLocaleString('zh-CN',{hour12:false}) : '—';
+  fetch('/api/me',{credentials:'same-origin'}).then(r=>{
+    if(!r.ok){ location.replace('/login.html'); return null; }
+    return r.json();
+  }).then(u=>{
+    if(!u || u.role!=='admin'){ location.replace('/index.html'); return; }
+    return fetch('/api/admin/usage',{credentials:'same-origin'}).then(r=>r.json());
+  }).then(d=>{
+    if(!d) return;
+    document.getElementById('note').textContent =
+      '密码列默认隐藏，点眼睛显示；「复制账号密码」一键复制到剪贴板，「一键重置密码」生成新密码并自动复制。普通账号默认上限 100 次、有效期 2026-12-05 00:00。共 ' + d.accounts.length + ' 个账号。';
+    const body = document.getElementById('body');
+    body.innerHTML = d.accounts.map(a=>{
+      const status = a.role==='admin' ? '<span class="tag admin">管理员</span>'
+        : (a.expired ? '<span class="tag expired">已过期</span>' : '<span class="tag">有效</span>');
+      const events = (a.events||[]).slice().reverse().map(e=>
+        '<div class="ev"><time>' + fmt(e.t) + '</time><span>' + esc(e.type) + (e.detail?' · '+esc(e.detail):'') + '</span></div>').join('');
+      const u = esc(a.username);
+      const manage = '<button data-act="copyCredentials" data-user="'+u+'">复制账号密码</button>'
+        +'<button data-act="resetPassword" data-user="'+u+'">一键重置密码</button><br>'
+        + (a.role==='admin' ? '' :
+        '<button data-act="resetSearches" data-user="'+u+'">重置搜题</button>'
+        +'<input type="number" min="0" data-quota="'+u+'" value="'+(a.maxSearches||0)+'" title="每日上限，0 为不限">'
+        +'<button data-act="setQuota" data-user="'+u+'">保存次数</button><br>'
+        +'<input type="datetime-local" data-exp="'+u+'" value="'+localInput(a.validUntil)+'">'
+        +'<button data-act="setExpire" data-user="'+u+'">保存日期</button>'
+        +'<button data-act="clearExpire" data-user="'+u+'">恢复默认</button><br>'
+        +'<input type="password" data-pw="'+u+'" placeholder="新密码（至少8位）">'
+        +'<button data-act="setPassword" data-user="'+u+'">修改密码</button>'
+        +'<button data-act="viewHistory" data-user="'+u+'">搜题记录</button>'
+        +'<button data-act="deleteAccount" data-user="'+u+'">删除账号</button>');
+      const pwdCell = '<span class="pwd" data-mask="'+u+'">••••••••</span>'
+        +'<span data-pwd="'+u+'" hidden>'+esc(a.password||'')+'</span> '
+        +'<button type="button" class="eye" data-eye="'+u+'" aria-label="显示密码">🙈</button>';
+      return '<tr><td>'+u+'</td><td>'+pwdCell+'</td><td>'+manage+'</td><td>'+status+'</td>'
+        +'<td>'+(a.maxSearches ? a.maxSearches : '不限')+'</td>'
+        +'<td>'+(a.validUntil ? fmt(Date.parse(a.validUntil)) : '默认 12-05 00:00')+'</td>'
+        +'<td>'+esc(a.nickname)+'</td>'
+        +'<td><b>'+(a.logins||0)+'</b></td><td>'+fmt(a.lastLogin)+'</td>'
+        +'<td>'+(a.searches||0)+'</td><td>'+(a.shots||0)+'</td><td>'+(a.album||0)+'</td>'
+        +'<td><details><summary>查看操作明细</summary><div class="events">'+(events||'<div class="ev">暂无记录</div>')+'</div></details></td></tr>';
+    }).join('');
+    function copyText(text){
+      if(navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); }catch(e){}
+      document.body.removeChild(ta);
+      return Promise.resolve();
+    }
+    body.addEventListener('click', e=>{
+      const eye = e.target.closest('button[data-eye]');
+      if(!eye) return;
+      const user = eye.dataset.eye;
+      const real = body.querySelector('[data-pwd="'+user+'"]');
+      const mask = body.querySelector('[data-mask="'+user+'"]');
+      const show = real.hidden;
+      real.hidden = !show; mask.hidden = show;
+      eye.textContent = show ? '👁' : '🙈';
+      eye.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    });
+    body.addEventListener('click', async e=>{
+      const b = e.target.closest('button[data-act]');
+      if(!b) return;
+      const user = b.dataset.user, act = b.dataset.act;
+      if (act === 'viewHistory') { showHistory(user); return; }
+      if (act === 'copyCredentials') {
+        const pw = body.querySelector('[data-pwd="'+user+'"]').textContent;
+        copyText('账号：' + user + '\n密码：' + pw).then(() => alert('账号密码已复制到剪贴板'));
+        return;
+      }
+      if (act === 'resetPassword') {
+        b.disabled = true;
+        try{
+          const r = await fetch('/api/admin/account',{
+            method:'POST', credentials:'same-origin',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({username:user, action:'resetPassword'})
+          });
+          const d = await r.json().catch(()=>({}));
+          if(!d.ok){ alert(d.error || '重置失败'); return; }
+          const real = body.querySelector('[data-pwd="'+user+'"]');
+          const mask = body.querySelector('[data-mask="'+user+'"]');
+          real.textContent = d.password;
+          real.hidden = false; mask.hidden = true;
+          await copyText('账号：' + user + '\n密码：' + d.password);
+          alert('已重置并复制：\n账号：' + user + '\n密码：' + d.password);
+        }catch(_){ alert('网络异常'); }
+        finally{ b.disabled = false; }
+        return;
+      }
+      let value = '';
+      if(act==='setExpire') value = body.querySelector('[data-exp="'+user+'"]').value;
+      if(act==='setPassword') value = body.querySelector('[data-pw="'+user+'"]').value;
+      if(act==='setQuota') value = body.querySelector('[data-quota="'+user+'"]').value;
+      if(act==='clearExpire') value = '';
+      if(act==='deleteAccount' && !confirm('确定删除账号 '+user+'？该操作不可恢复。')) return;
+      b.disabled = true;
+      try{
+        const r = await fetch('/api/admin/account',{
+          method:'POST', credentials:'same-origin',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({username:user,action:act==='clearExpire'?'setExpire':act,value:value})
+        });
+        const d = await r.json().catch(()=>({}));
+        alert(d.ok ? '操作成功' : (d.error || '操作失败'));
+        if(d.ok) location.reload();
+      }catch(_){ alert('网络异常'); }
+      finally{ b.disabled = false; }
+    });
+    document.getElementById('nBtn').addEventListener('click', async () => {
+      const payload = {
+        username: document.getElementById('nUser').value.trim(),
+        nickname: document.getElementById('nName').value.trim(),
+        password: document.getElementById('nPass').value,
+        maxSearches: Number(document.getElementById('nQuota').value || 0),
+        validUntil: document.getElementById('nExp').value,
+      };
+      const btn = document.getElementById('nBtn');
+      btn.disabled = true;
+      try{
+        const r = await fetch('/api/admin/account',{
+          method:'POST', credentials:'same-origin',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(Object.assign({action:'createAccount'}, payload))
+        });
+        const d = await r.json().catch(()=>({}));
+        alert(d.ok ? ('账号已创建：' + payload.username + ' / ' + payload.password) : (d.error || '创建失败'));
+        if(d.ok) location.reload();
+      }catch(_){ alert('网络异常'); }
+      finally{ btn.disabled = false; }
+    });
+  }).catch(e=>{ document.getElementById('note').innerHTML='<span class="err">加载失败：'+esc(e.message||'未知错误')+'</span>'; });
+  async function showHistory(user){
+    const sheet = document.getElementById('aHist');
+    const list = document.getElementById('aHistList');
+    document.getElementById('aHistTitle').textContent = user + ' 的搜题记录';
+    sheet.hidden = false;
+    list.innerHTML = '<div class="ev">加载中…</div>';
+    try{
+      const r = await fetch('/api/admin/history?username=' + encodeURIComponent(user),{credentials:'same-origin'});
+      const d = await r.json().catch(()=>({}));
+      const items = d.history || [];
+      list.innerHTML = items.length ? items.map(x =>
+        '<div class="hist-item"><div class="ev"><time>' + fmt(x.t) + '</time><span>查询：' + esc(x.q) + '</span></div>'
+        + (x.stem ? '<div class="ev"><time></time><span>命中：' + esc(x.stem) + '</span></div><div class="ev"><time></time><span>答案 <b>' + esc(x.ans) + '</b> · ' + esc(x.ansText) + '</span></div>'
+                  : '<div class="ev"><time></time><span>未命中题库</span></div>')
+        + '</div>').join('') : '<div class="ev">暂无搜题记录</div>';
+    }catch(e){ list.innerHTML = '<div class="ev">加载失败</div>'; }
+  }
+  document.getElementById('aHistClose').addEventListener('click',()=>{ document.getElementById('aHist').hidden = true; });
+  document.getElementById('aHist').addEventListener('click',e=>{ if(e.target.id==='aHist') e.target.hidden = true; });
+  function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function localInput(iso){
+    if(!iso) return '';
+    const d = new Date(iso), p = n => String(n).padStart(2,'0');
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());
+  }
+})();
+</script>
+<div class="ahist" id="aHist" hidden>
+  <div class="ahist-card">
+    <div class="ahist-head"><span id="aHistTitle">搜题记录</span><button id="aHistClose" aria-label="关闭">×</button></div>
+    <div class="ahist-list" id="aHistList"></div>
+  </div>
+</div>
+</body>
+</html>
